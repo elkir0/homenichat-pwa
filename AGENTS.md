@@ -1,51 +1,32 @@
-> ## Environnement de travail — mis à jour le 2026-09-13
->
-> **Ce projet ne vit plus dans Google Drive.** Repères actuels :
->
-> | | |
-> |---|---|
-> | Code | `~/code/<projet>` sur le **devbox** (CT601, `ssh devbox`) — aussi clonable sur le Mac ou omarchy |
-> | Origine git | Forgejo — `http://forgejo:3000/anthony/<dépôt>` (nom Tailscale, joignable de partout) |
-> | Secrets | coffre chiffré **SOPS + age**, dépôt `infra-secrets` |
-> | Sauvegardes | Proxmox 2 disques + restic chiffré sur Google (1h30 / 2h / 3h) |
->
-> **Tout chemin `~/Library/CloudStorage/GoogleDrive-…/08-Dev-Projets-Serveurs/X` cité plus bas
-> est obsolète** — le lire comme `~/code/X`. Le dossier Google Drive a été supprimé.
->
-> ### Secrets — aucun `.env` en clair dans le dépôt
->
-> ```bash
-> env-restore                      # lister les .env disponibles au coffre
-> env-restore <projet>             # afficher le contenu (stdout, rien sur disque)
-> env-restore <projet> --ecrire    # écrire le fichier à sa place, en 600
-> sops -d --extract '["cle"]' ~/infra-secrets/services/<service>.enc.yaml
-> sops exec-env ~/infra-secrets/env/<fichier>.enc 'ma-commande'   # secret en mémoire seulement
-> ```
->
-> Les `.gitignore` sont durcis : un `.env` écrit localement ne peut plus être commité.
-> **Ne jamais recopier une valeur de secret dans une réponse, un log ou un fichier de doc.**
+# homenichat-pwa
 
-## Homenichat PWA — consignes agents IA
+Ancien client web de Homenichat (React, Create React App). Statut : legacy, sort du dépôt pas encore
+décidé. À ne pas confondre avec :
+- l'application mobile, client principal : `../homenichat-app` ;
+- la PWA du cabinet (L'ekip-Chat), en production : `../../ekip/PWA-Whatsapp`.
 
-Ce depot est legacy. Ne pas le confondre avec l'application mobile principale
-`/Users/anthony/Homenichat/homenichat-app`.
+Pas de nouvelle fonctionnalité sans décision explicite du propriétaire : la PWA n'est pas alignée sur les
+contrats actuels du backend `../homenichat-serv` (multi-comptes WhatsApp, modèles Zoko/Meta,
+multi-BLIIOT, IVR).
 
-## Regles
+Vérifier : `npm ci && npm run build`. Il n'y a aucun test, et les avertissements ESLint déjà présents
+ne bloquent pas le build.
 
-- Ne pas ajouter de nouvelles fonctionnalites produit sans decision explicite :
-  la PWA n'est pas encore alignee avec les flux modernes Zoko/Meta, templates,
-  multi-BLIIOT et IVR.
-- Ne pas reintroduire de SDK Android ou outils binaires dans le depot.
-- Ne pas ignorer `package-lock.json` : le lockfile doit rester versionne pour
-  rendre les builds reproductibles.
-- `build/` et `node_modules/` restent locaux et regenerables.
+## Pièges
+- L'application vit sous `/pwa`. Ce chemin est répété dans `package.json` (`homepage`), `src/App.jsx`
+  (`basename`), les URL `/pwa/logo-192.png` de `src/` et le nginx des box
+  (`../homenichat-serv/scripts/install-bliiot.sh`, qui sert `/opt/homenichat/public`).
+- `public/service-worker.js` répond d'abord depuis son cache, page d'accueil comprise : sans changer
+  `CACHE_VERSION`, les navigateurs déjà venus gardent l'ancien build.
+- `npm start` n'a pas de backend : aucun `proxy` n'est configuré et la plupart des appels visent `/api`
+  sur la même origine. `REACT_APP_API_URL` n'agit que sur `src/services/whatsappApi.js` (attend l'URL
+  sans `/api`) et `src/services/providerApi.js` (l'attend avec `/api`).
+- Les événements WebSocket sont traités dans `src/App.jsx` ; `src/hooks/usePushEvents.js` n'est importé
+  nulle part.
+- `docs/UPDATE-PLAN.md` (janvier 2026) est déjà appliqué pour l'essentiel : le lire comme un historique.
 
-## Validation
-
-```bash
-npm run build
-git diff --check
-```
-
-Les warnings CRA/ESLint existants ne bloquent pas le build, mais ils devront
-etre traites si la PWA redevient produit actif.
+## Limites
+- Les variables `REACT_APP_*` finissent en clair dans le bundle public : aucun secret dedans, ni dans
+  le dépôt.
+- `package-lock.json` reste versionné, pour des builds reproductibles.
+- Pas de SDK Android ni d'outils binaires dans le dépôt : ils en ont été retirés en mai 2026.
